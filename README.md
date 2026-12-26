@@ -12,11 +12,67 @@ uvx --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads
 
 The command runs the current `main` branch. `uvx` fetches the source, sets up an isolated environment and supplies Python 3.12 if needed. You do not need Git, a manual ZIP download, Homebrew, apt or `sudo`.
 
-Deskcheck uses Lynis already on your system when available. Otherwise it downloads [Lynis 3.1.7 from CISOfy](https://cisofy.com/downloads/lynis/), verifies the published SHA-256 checksum and caches the archive in `~/.deskcheck/`. Subsequent runs verify the cache again. The audit runs under your account. Deskcheck never applies fixes or uploads audit results.
+Deskcheck uses Lynis already on your system when available. Otherwise it downloads [Lynis 3.1.7 from CISOfy](https://cisofy.com/downloads/lynis/), verifies the published SHA-256 checksum and caches the archive in `~/.deskcheck/`. Subsequent runs verify the cache again. The audit runs under your account. Deskcheck never applies fixes. Reports stay local unless you explicitly enable sharing.
 
 The report opens in your browser. Reopen `~/.deskcheck/report.html` any time or repeat the same command after making changes. For a remote shell, leave off `--open`. To preview eight synthetic audits without inspecting your machine or downloading Lynis, append `--demo`.
 
 The first run needs internet access. On managed devices, follow local software policy. To run a reviewed revision, replace `refs/heads/main` in the URL with its full commit hash. Use `uvx --refresh` in place of `uvx` to refresh a cached source.
+
+## Remote shell and iPhone
+
+Run this on the remote Mac or Ubuntu machine. Replace `you@example.com` with an address you control. This combines a terminal audit, a ten-minute report link and continuous Watch alerts.
+
+```sh
+uvx --refresh --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads/main.tar.gz deskcheck watch --terminal --tunnel --email you@example.com --ntfy
+```
+
+1. Install [ntfy on your iPhone](https://docs.ntfy.sh/subscribe/phone/) and allow notifications. On first use, subscribe on **ntfy.sh** to the random topic printed in the terminal. Keep the topic private. Press Enter on the remote machine.
+2. Read the ranked fixes in the terminal. Open the full printed link in Safari, enter the same email and use Cloudflare’s one-time code. The link includes a random path. Only the current audit is shared.
+3. Watch starts after the audit and tunnel setup. Check for the test notification. The link expires after ten minutes. Watch keeps running until you stop it with Ctrl-C or the process exits.
+
+**Keep Watch running after disconnecting.** If you use tmux, run the command inside `tmux new -s deskcheck`. Press Ctrl-B then D to detach. Return with `tmux attach -t deskcheck`. A regular SSH disconnect can end Watch. Deskcheck installs no background service.
+
+### Terminal only
+
+```sh
+uvx --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads/main.tar.gz deskcheck --terminal
+```
+
+This prints coverage, up to eight recent scores and the findings with fixes and verification steps. It also writes the full local HTML report. Add `--demo` for a synthetic example.
+
+### Watch only
+
+```sh
+uvx --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads/main.tar.gz deskcheck watch --ntfy
+```
+
+Omit `--ntfy` to keep alerts in the terminal. Standalone Watch skips Lynis and starts with a fresh in-memory baseline. Add `--terminal`, `--open`, `--serve` or `--tunnel --email you@example.com` to audit once before monitoring.
+
+| Event | What triggers it |
+| --- | --- |
+| SSH login | An OpenSSH log message beginning with `Accepted`, including your own connections |
+| Repeated failures | Five `Failed` SSH messages across all sources within 60 seconds |
+| Authorized keys | Creation, deletion or content change of your `~/.ssh/authorized_keys` |
+| Administrator access | A member added to the local macOS admin or Ubuntu sudo group |
+| Firewall | macOS application firewall switched off or Ubuntu UFW startup preference changed to disabled |
+| Listening service | A new TCP port listening beyond loopback, with a separate alert for 3389 or 5900 |
+| Lost visibility | A previously readable check becomes unavailable, or the SSH log stream is unavailable or stops |
+
+By default, Watch polls every 15 seconds and follows new SSH log messages through the macOS unified log or Ubuntu system journal. Verify coverage by opening a second SSH connection while keeping the first open. If you see no login event, check system log permissions and redaction. Never run Deskcheck with sudo.
+
+A listener does not establish internet reachability. Watch cannot see every connection attempt, router drops, UDP traffic, a new process reusing an existing port or changes that disappear between polls. It cannot establish effective administrator privileges or Ubuntu’s live firewall policy. Sleep, restarts and unavailable logs leave gaps. It never blocks a login or changes settings.
+
+**Phone privacy.** Anyone with the topic can read or send alerts. Deskcheck saves it in `~/.deskcheck/ntfy-topic` with mode 600 (or in your chosen state directory). To rotate it, stop Watch, move that file aside and pair again. Each start sends a test. [ntfy.sh](https://docs.ntfy.sh/publish/) receives generic event labels and can cache them. It receives no report, tunnel link, usernames, port numbers or log lines from Deskcheck. The service sees your connection address. Repeated phone alerts of the same type are limited to one per minute. Failed sends print a warning and are not retried.
+
+### Temporary report only
+
+```sh
+uvx --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads/main.tar.gz deskcheck --tunnel --email you@example.com
+```
+
+Deskcheck downloads and verifies [cloudflared 2026.12.2](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2) on first use on Intel 64-bit or Arm64. No Cloudflare account, existing tunnel or manual install is needed. Deskcheck requires [email authentication](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#restrict-access-by-email) for one exact address and stops if the client fails to confirm it. There is no anonymous fallback. The local report is still available if tunnel startup fails. In combined mode, restart with `watch --ntfy` if sharing fails before monitoring starts.
+
+Cloudflare handles authentication and can see the shared content. Treat the link as sensitive. Use `--serve` instead of `--tunnel --email …` for a loopback-only link you can forward through SSH. Both modes serve one in-memory snapshot with a random path. Audit history and the state directory stay private. Use `--minutes 5` for a shorter window or Ctrl-C to finish early.
 
 ## Other ways to run
 
@@ -34,10 +90,17 @@ Version 0.1.0 predates automatic Lynis setup. Install Python and Lynis first wit
 
 | Option | Behavior |
 | --- | --- |
+| `watch` | Monitor local changes in the foreground |
+| `--interval 15` | Watch polling interval in seconds, range 1–3600 |
+| `--ntfy` | Pair or reuse a phone topic for Watch |
+| `--terminal` | Print findings and fixes after the audit |
+| `--serve` | Serve the latest snapshot on loopback |
+| `--tunnel --email ADDRESS` | Start an email-protected Quick Tunnel |
+| `--minutes 10` | Sharing lifetime, range 1–60 minutes |
 | `--open` | Ask the default browser to open the generated HTML file |
 | `--state-dir PATH` | Select a private, user-owned output directory. Choose a different path for each device if home directories are shared |
 | `--timeout 600` | Allow Lynis up to 600 seconds. Default 300, range 1–3600 |
-| `--no-download` | Use an installed or cached Lynis only. This flag does not control uvx or system network activity |
+| `--no-download` | Require installed or cached Lynis and a verified cache for tunnels. This flag does not control uvx or system network activity |
 | `--skip-lynis` | Run local checks only. The combined score stays blank |
 | `--demo` | Build an isolated example. Leaves real audit history alone |
 | `--version`, `--help` | Print version or usage |
@@ -75,11 +138,11 @@ The weights and 75% threshold are project choices. Some system controls overlap 
 | macOS | FileVault, System Integrity Protection, Gatekeeper and application firewall |
 | Ubuntu | AppArmor service, automatic upgrade configuration, root device encryption evidence and Uncomplicated Firewall startup preference. Startup preferences alone cannot establish the live firewall policy |
 
-The exact locations and ports are in [probes.py](deskcheck/probes.py). Deskcheck uses conventional user paths. Custom paths, environment overrides, filesystem access lists, additional profiles, project configuration and effective organization policies may differ. The settings checks do not execute configuration content. JSON comments, links, unsupported syntax and files larger than 1 MiB may produce unknown results. Confirm actual runtime behavior before changing settings.
+The audit locations and ports are in [probes.py](deskcheck/probes.py). Deskcheck uses conventional user paths. Custom paths, environment overrides, filesystem access lists, additional profiles, project configuration and effective organization policies may differ. The settings checks do not execute configuration content. JSON comments, links, unsupported syntax and files larger than 1 MiB may produce unknown results. Confirm actual runtime behavior before changing settings.
 
 ## Local data
 
-Deskcheck writes owner-only history and a standalone report. No account, remote dashboard or background agent is required. Lynis runs as an external executable with a restricted environment and a temporary report directory. The bundled profile requests that Lynis skip plugins, upgrade checks and selected DNS and package checks. This is not a network sandbox. Installed Lynis versions, system profiles and OS utilities can perform their own network activity. See [SECURITY.md](SECURITY.md).
+Deskcheck writes owner-only history and a standalone report. The default audit requires no account, remote dashboard or background agent. Lynis runs as an external executable with a restricted environment and a temporary report directory. The bundled profile requests that Lynis skip plugins, upgrade checks and selected DNS and package checks. This is not a network sandbox. Installed Lynis versions, system profiles and OS utilities can perform their own network activity. See [SECURITY.md](SECURITY.md).
 
 Histories use a local filename derived from the OS family, hostname, user ID and schema version. Renaming a laptop starts another series. The latest HTML report replaces the previous one. Save an old copy privately if needed. To reset, move the state directory to a private backup while no audit is running. A corrupt history stops the run to protect prior data.
 

@@ -8,15 +8,16 @@ import hashlib
 import json
 import os
 import platform
+import signal
 import stat
 import sys
 import tempfile
 import webbrowser
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import SCHEMA, VERSION, lynis
+from . import SCHEMA, VERSION, lynis, notify, share, terminal, watch
 from .model import snapshot
 from .probes import Unavailable, inspect_user, read_file
 from .report import render
@@ -172,16 +173,62 @@ def audit(options):
         print(
             f"Deskcheck {current['score']}/100   Lynis {current['lynis']['index']}/100   Local {current['local']}/100"
         )
-    print("Report", output)
+    if options.terminal:
+        terminal.summary(runs)
+    print("Report", output, flush=True)
     if options.open and not webbrowser.open(output.as_uri()):
         print("Open the report manually in a browser.", file=sys.stderr)
-    return 0 if current["score"] is not None else 2
+    return (0 if current["score"] is not None else 2), current, folder
+
+
+def execute(opts):
+    mac, _ = identify()
+    topic = None
+    if opts.ntfy:
+        folder = (opts.state_dir or Path.home() / ".deskcheck").expanduser().absolute()
+        private_dir(folder)
+        topic = notify.setup(folder)
+    sharing = opts.tunnel or opts.serve
+    if opts.mode == "watch" and not (opts.terminal or opts.open or sharing):
+        watch.run(mac, topic, opts.interval)
+        return 0
+    status, current, folder = audit(opts)
+    session = share.sharing(render([current], opts.demo), folder, opts) if sharing else nullcontext()
+    with session as done:
+        if opts.mode == "watch":
+            watch.run(mac, topic, opts.interval)
+        elif done:
+            done.wait()
+    return status
+
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt
 
 
 def main():
     parser = argparse.ArgumentParser(
         prog="deskcheck", description="Audit this user’s workstation. Never run with sudo."
     )
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        default="audit",
+        choices=("audit", "watch"),
+        help="run an audit (default) or monitor local changes until stopped",
+    )
+    parser.add_argument(
+        "--terminal", action="store_true", help="print findings, fixes and recent scores"
+    )
+    parser.add_argument("--interval", type=int, help="Watch polling interval in seconds (default 15)")
+    parser.add_argument("--ntfy", action="store_true", help="pair ntfy and send generic Watch alerts")
+    sharing = parser.add_mutually_exclusive_group()
+    sharing.add_argument("--serve", action="store_true", help="serve the latest audit on loopback only")
+    sharing.add_argument(
+        "--tunnel", action="store_true", help="share the latest audit via email-protected Cloudflare"
+    )
+    parser.add_argument("--email", help="one allowed address for --tunnel")
+    parser.add_argument("--minutes", type=int, help="sharing lifetime in minutes (default 10, max 60)")
     parser.add_argument(
         "--open", action="store_true", help="open the offline report in your default browser"
     )
@@ -192,7 +239,7 @@ def main():
     parser.add_argument(
         "--no-download",
         action="store_true",
-        help="use only installed or previously verified cached Lynis",
+        help="disable Deskcheck downloads of Lynis and cloudflared",
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -205,6 +252,20 @@ def main():
     )
     parser.add_argument("--version", action="version", version=VERSION)
     opts = parser.parse_args()
+    if opts.tunnel and not share.valid_email(opts.email or ""):
+        parser.error("--tunnel requires --email with one exact address")
+    if opts.email is not None and not opts.tunnel:
+        parser.error("--email requires --tunnel")
+    if opts.minutes is not None and not (opts.serve or opts.tunnel):
+        parser.error("--minutes requires --serve or --tunnel")
+    if opts.mode != "watch" and (opts.ntfy or opts.interval is not None):
+        parser.error("--ntfy and --interval require watch")
+    if opts.mode == "watch" and opts.demo:
+        parser.error("--demo cannot monitor a real machine")
+    opts.interval = 15 if opts.interval is None else opts.interval
+    opts.minutes = 10 if opts.minutes is None else opts.minutes
+    if not 1 <= opts.interval <= 3600 or not 1 <= opts.minutes <= 60:
+        parser.error("use 1–3600 seconds for --interval and 1–60 for --minutes")
     if opts.timeout < 1 or opts.timeout > 3600:
         parser.error("--timeout must be between 1 and 3600 seconds")
     if os.geteuid() == 0 and not opts.demo:
@@ -214,15 +275,18 @@ def main():
         )
         return 1
     old = os.umask(0o077)
+    saved = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGHUP, signal.SIGTERM)}
     try:
-        return audit(opts)
+        return execute(opts)
     except (OSError, ValueError) as err:
         print(f"Deskcheck stopped. {err}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Audit canceled.", file=sys.stderr)
+        print("Deskcheck stopped.", file=sys.stderr)
         return 130
     finally:
+        for sig, original in saved.items():
+            signal.signal(sig, original)
         os.umask(old)
 
 

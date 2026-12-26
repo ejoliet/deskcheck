@@ -7,7 +7,7 @@ The command uses the Python standard library. The release builder includes appro
 ```sh
 python3 -m unittest discover -s tests -v
 python3 scripts/build.py
-python3 -I dist/Deskcheck-0.2.0.zip --demo --state-dir ./build/example
+python3 -I dist/Deskcheck-0.3.0.zip --demo --state-dir ./build/example
 ```
 
 The sample command should report 84 overall and 78 for Lynis, with no host audit. Open `build/example/example/report.html` to inspect it. The latest example contains two high-priority failures, six reviews and three changes. The 60-run history limit is tested separately.
