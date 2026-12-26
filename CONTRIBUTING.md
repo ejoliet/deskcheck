@@ -33,4 +33,4 @@ Return a stable rule ID, a priority, a consequence, a specific action and a veri
 
 ## Release checks for 0.1.0
 
-The initial verification used Debian 13 with Python 3.12 and 3.13, synthetic macOS command output, a Chromium browser and the Ubuntu 24.04 and 26.04 Lynis packages (3.0.9 and 3.1.6) in isolated directories. These packages ran 209 and 214 tests respectively on the Debian host. Those numbers describe the test environment only. The native macOS and Ubuntu workflow has yet to run.
+The initial verification used Debian 13 with Python 3.12 and 3.13, synthetic macOS command output, a Chromium browser and the Ubuntu 24.04 and 26.04 Lynis packages (3.0.9 and 3.1.6) in isolated directories. These packages ran 209 and 214 tests respectively on the Debian host. Those numbers describe the test environment only. The [native workflow for v0.1.0](https://github.com/ejoliet/deskcheck/actions/runs/51986312398) subsequently passed on macOS and Ubuntu 24.04. Each platform ran the 27 tests on Python 3.10 and 3.13, plus a live Lynis smoke test with an isolated home directory. These checks cover GitHub-hosted runners. Local policies and application configurations vary.

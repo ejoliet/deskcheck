@@ -1,5 +1,7 @@
 # Deskcheck
 
+[Download Deskcheck 0.1.0](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/Deskcheck-0.1.0.zip) · [Sample HTML report](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/Deskcheck-demo.html) · [SHA-256 checksums](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/SHA256SUMS.txt) · [Test results](https://github.com/ejoliet/deskcheck/actions/runs/51986312398)
+
 Run a local workstation audit on macOS or Ubuntu. The report combines the [Lynis hardening index](https://linux-audit.com/lynis/lynis-hardening-index/) with 30 local checks per platform. Open a finding for its scope, suggested fix and verification step. Rerun after a change to see what improved.
 
 Run as your usual account. Running with sudo would inspect the wrong home directory. Deskcheck refuses a root audit and never applies fixes. On a managed device, follow your organization's software and configuration policy.
