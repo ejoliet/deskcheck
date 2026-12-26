@@ -1,0 +1,15 @@
+/deps/
+/build/
+/dist/
+__pycache__/
+.venv/
+.ruff_cache/
+*.py[co]
+*.dat
+*.log
+.history*
+.DS_Store
+*.pyz
+*.zip
+/.codex/
+*.egg-info/

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deskcheck-local"
+version = "0.1.0"
+description = "Local developer workstation configuration audits with Lynis"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+deskcheck = "deskcheck.__main__:main"
+
+[tool.setuptools]
+packages = ["deskcheck"]
+
+[tool.setuptools.package-data]
+deskcheck = ["report.js", "report.html"]
+
+[tool.ruff]
+line-length = 104
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
