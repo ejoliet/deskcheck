@@ -21,6 +21,7 @@ from contextlib import contextmanager, nullcontext
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 VERSION = "2026.12.2"
 # GitHub release asset digests (compressed on macOS), then Cloudflare's binary checksums.
@@ -97,6 +98,13 @@ def prepare(folder, work, allow_download):
     exe.write_bytes(binary)
     exe.chmod(0o700)
     return exe
+
+
+class LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer resolves the host name, which can stall offline or over a VPN.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
 
 def handler(report, route):
@@ -208,7 +216,7 @@ def tunnel(folder, origin, email, allow_download):
 @contextmanager
 def sharing(report, folder, opts):
     route = "/" + secrets.token_urlsafe(24)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler(report, route)) as server:
+    with LoopbackServer(("127.0.0.1", 0), handler(report, route)) as server:
         origin = f"http://127.0.0.1:{server.server_port}"
         session = (
             tunnel(folder, origin, opts.email, not opts.no_download)

@@ -105,7 +105,8 @@ class RemoteTests(unittest.TestCase):
         with self.assertRaises(OSError):
             HTTPConnection(url.hostname, url.port, timeout=1).connect()
 
-    def test_auto_close(self):
+    @patch("socket.getfqdn", side_effect=AssertionError("loopback needs no DNS lookup"))
+    def test_auto_close(self, _lookup):
         with share.sharing("snapshot", self.folder, SimpleNamespace(tunnel=False, minutes=0)) as done:
             self.assertTrue(done.wait(2))
 
