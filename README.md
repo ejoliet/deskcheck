@@ -1,41 +1,43 @@
 # Deskcheck
 
-[Download Deskcheck 0.1.0](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/Deskcheck-0.1.0.zip) · [Sample HTML report](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/Deskcheck-demo.html) · [SHA-256 checksums](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/SHA256SUMS.txt) · [Test results](https://github.com/ejoliet/deskcheck/actions/runs/51986312398)
+Audit a macOS or Ubuntu workstation with Lynis and 30 local checks. The interactive HTML report ranks fixes and compares up to 60 runs.
 
-Run a local workstation audit on macOS or Ubuntu. The report combines the [Lynis hardening index](https://linux-audit.com/lynis/lynis-hardening-index/) with 30 local checks per platform. Open a finding for its scope, suggested fix and verification step. Rerun after a change to see what improved.
+## Run directly from GitHub
 
-Run as your usual account. Running with sudo would inspect the wrong home directory. Deskcheck refuses a root audit and never applies fixes. On a managed device, follow your organization's software and configuration policy.
-
-## Run the ZIP directly
-
-Use Python 3.11 or newer for all checks. Python 3.9 and 3.10 can run the audit but cannot parse Codex TOML settings. Deskcheck uses the Python standard library. Install Lynis separately from your package manager.
-
-| Platform | One-time installation |
-| --- | --- |
-| macOS with Homebrew | `brew install python lynis` |
-| Ubuntu | `sudo apt update && sudo apt install python3 lynis` |
-
-From the directory containing the release, run one command on either platform.
+With [uvx](https://docs.astral.sh/uv/getting-started/installation/) available, paste this into Terminal as your regular user. Use the same command on macOS and Ubuntu.
 
 ```sh
-python3 -I Deskcheck-0.1.0.zip --open
+uvx --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads/main.tar.gz deskcheck --open
 ```
 
-Python runs the ZIP without extraction. The `-I` flag isolates Python from user site packages and Python environment overrides. If Safari already extracted it, open a terminal in the folder containing this README and use `python3 -I . --open`.
+The command runs the current `main` branch. `uvx` fetches the source, sets up an isolated environment and supplies Python 3.12 if needed. You do not need Git, a manual ZIP download, Homebrew, apt or `sudo`.
 
-The final terminal line prints the report path. The default is `~/.deskcheck/report.html`. Omit `--open` when running over a remote shell. Copy the report only to a trusted location. Every report embeds up to 60 audits.
+Deskcheck uses Lynis already on your system when available. Otherwise it downloads [Lynis 3.1.7 from CISOfy](https://cisofy.com/downloads/lynis/), verifies the published SHA-256 checksum and caches the archive in `~/.deskcheck/`. Subsequent runs verify the cache again. The audit runs under your account. Deskcheck never applies fixes or uploads audit results.
 
-### Optional installation from source
+The report opens in your browser. Reopen `~/.deskcheck/report.html` any time or repeat the same command after making changes. For a remote shell, leave off `--open`. To preview eight synthetic audits without inspecting your machine or downloading Lynis, append `--demo`.
 
-From the extracted project root, run `uv tool install .` and then `deskcheck --open`. This installs the local checkout. There is no need to look up a package by name. If necessary, run `uv tool update-shell` and start a new shell. Lynis remains a separate prerequisite.
+The first run needs internet access. On managed devices, follow local software policy. To run a reviewed revision, replace `refs/heads/main` in the URL with its full commit hash. Use `uvx --refresh` in place of `uvx` to refresh a cached source.
 
-Try `python3 -I . --demo --open` to view eight synthetic audits without running Lynis or inspecting the laptop. The demo writes only to the separate `example/` subdirectory.
+## Other ways to run
+
+### Install a local checkout
+
+Run `uv tool install .` from the source root and then `deskcheck --open`. If necessary, run `uv tool update-shell` and start a new shell. This installs the command in your account and uses the same Lynis fallback.
+
+### Use the original 0.1.0 release
+
+[Download Deskcheck 0.1.0](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/Deskcheck-0.1.0.zip) · [Sample HTML report](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/Deskcheck-demo.html) · [SHA-256 checksums](https://github.com/ejoliet/deskcheck/releases/download/v0.1.0/SHA256SUMS.txt) · [Test results](https://github.com/ejoliet/deskcheck/actions/runs/51986312398)
+
+Version 0.1.0 predates automatic Lynis setup. Install Python and Lynis first with `brew install python lynis` on macOS or `sudo apt update && sudo apt install python3 lynis` on Ubuntu. Then run `python3 -I Deskcheck-0.1.0.zip --open` from the download directory. Python 3.11 or newer enables all checks.
+
+## Command options on main
 
 | Option | Behavior |
 | --- | --- |
 | `--open` | Ask the default browser to open the generated HTML file |
 | `--state-dir PATH` | Select a private, user-owned output directory. Choose a different path for each device if home directories are shared |
 | `--timeout 600` | Allow Lynis up to 600 seconds. Default 300, range 1–3600 |
+| `--no-download` | Use an installed or cached Lynis only. This flag does not control uvx or system network activity |
 | `--skip-lynis` | Run local checks only. The combined score stays blank |
 | `--demo` | Build an isolated example. Leaves real audit history alone |
 | `--version`, `--help` | Print version or usage |
@@ -77,7 +79,7 @@ The exact locations and ports are in [probes.py](deskcheck/probes.py). Deskcheck
 
 ## Local data
 
-Deskcheck writes owner-only history and a standalone report. No account, remote dashboard, background agent, package lookup or report upload is required. Lynis runs as an external executable with a restricted environment and a temporary report directory. The bundled profile requests that Lynis skip plugins, upgrade checks and selected DNS and package checks. This is not a network sandbox. Installed Lynis versions, system profiles and OS utilities can perform their own network activity. See [SECURITY.md](SECURITY.md).
+Deskcheck writes owner-only history and a standalone report. No account, remote dashboard or background agent is required. Lynis runs as an external executable with a restricted environment and a temporary report directory. The bundled profile requests that Lynis skip plugins, upgrade checks and selected DNS and package checks. This is not a network sandbox. Installed Lynis versions, system profiles and OS utilities can perform their own network activity. See [SECURITY.md](SECURITY.md).
 
 Histories use a local filename derived from the OS family, hostname, user ID and schema version. Renaming a laptop starts another series. The latest HTML report replaces the previous one. Save an old copy privately if needed. To reset, move the state directory to a private backup while no audit is running. A corrupt history stops the run to protect prior data.
 
@@ -85,4 +87,4 @@ Histories use a local filename derived from the OS family, hostname, user ID and
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, packaging and the native test matrix.
 
-Deskcheck is released under the [MIT license](LICENSE). [Lynis](https://github.com/CISOfy/lynis) is a separate program distributed under its own license. It is invoked by command and is not bundled in this archive.
+Deskcheck is released under the [MIT license](LICENSE). [Lynis](https://github.com/CISOfy/lynis) is a separate program distributed under its own license. It runs as a separate process. The upstream archive is not bundled with Deskcheck.

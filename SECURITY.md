@@ -2,6 +2,12 @@
 
 Run a trusted release as a standard user. Review the source before installing. The application reads local security settings and writes private audit results. A laptop already controlled by an attacker can return misleading results. Use your organization's incident response process if you suspect compromise.
 
+## Running from GitHub
+
+The quick start uses uvx to build code from the public main branch. Review the source and pin a commit for reproducible use. uvx can fetch Python and build dependencies. The environment isolates packages, but it does not restrict the program's access to your files.
+
+If Lynis is absent, Deskcheck fetches one versioned HTTPS archive from CISOfy. Before unpacking, it checks the archive against the published SHA-256 digest pinned in [portable.py](deskcheck/portable.py). It repeats the check on every cache read and extracts only required regular files under a fresh private directory. The archive stays in the selected state directory. If verification fails, Deskcheck skips the engine and withholds the combined score. Verify the source before moving a damaged archive aside. Use `--no-download` to prevent the fallback fetch or `--skip-lynis` to omit Lynis entirely.
+
 ## Data boundary
 
 - The Deskcheck credential and SSH key permission checks use file metadata. They do not read private key material or validate account credentials. Some other files, including npm, Git, agent and MCP configuration, may contain secrets. Deskcheck parses them in memory. It stores fixed labels, outcomes, conventional path templates, numeric counts and selected local development port numbers. Keep the resulting files private.

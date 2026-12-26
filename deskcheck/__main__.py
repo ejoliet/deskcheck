@@ -150,7 +150,9 @@ def audit(options):
                 engine, issues = lynis.incomplete("Lynis was skipped for this run.")
             else:
                 print("Running Lynis as your current user…", flush=True)
-                engine, issues = lynis.run(options.timeout)
+                engine, issues = lynis.run(
+                    options.timeout, cache_dir=folder, allow_download=not options.no_download
+                )
             print("Checking local developer and system settings…", flush=True)
             rows = inspect_user(home, mac)
             when = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -186,6 +188,11 @@ def main():
     parser.add_argument("--state-dir", type=Path, help="private output directory, default ~/.deskcheck")
     parser.add_argument(
         "--timeout", type=int, default=300, help="maximum Lynis runtime in seconds (default 300)"
+    )
+    parser.add_argument(
+        "--no-download",
+        action="store_true",
+        help="use only installed or previously verified cached Lynis",
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(

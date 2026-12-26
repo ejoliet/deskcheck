@@ -11,6 +11,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+from . import portable
 from .model import Rule
 from .probes import Unavailable, read_file
 
@@ -236,14 +237,13 @@ def parse(text):
     return dict(index=index, version=version, tests=int(fields["lynis_tests_done"]), error=None), rows
 
 
-def run(timeout=300, executable=None):
+def run(timeout=300, executable=None, *, cache_dir=None, allow_download=True):
     # Empty or relative PATH entries can resolve an executable in an untrusted project.
     search = [p for p in os.get_exec_path() if os.path.isabs(p) and Path(p).resolve() != Path.cwd()]
     search.extend(("/usr/sbin", "/usr/local/sbin", "/opt/homebrew/bin", "/usr/local/bin"))
     path = executable or shutil.which("lynis", path=os.pathsep.join(search))
-    if not path:
-        return incomplete("Lynis was not found. Install it and rerun Deskcheck.")
-    path = os.path.abspath(path)
+    if not path and cache_dir is None:
+        return incomplete("Lynis was not found and no cache directory was provided.")
     try:
         # Avoid Lynis loading include files or profiles from the caller's project.
         with tempfile.TemporaryDirectory(prefix="deskcheck-", dir="/tmp") as d:
@@ -251,10 +251,21 @@ def run(timeout=300, executable=None):
             data = root / "result.dat"
             profile = root / "local.prf"
             profile.write_text(LOCAL_PROFILE, encoding="ascii")
-            args = [
-                path,
-                "audit",
-                "system",
+            if path:
+                work = root
+                args = [os.path.abspath(path), "audit", "system"]
+            else:
+                work = portable.prepare(cache_dir, root, allow_download)
+                args = [
+                    "/bin/sh",
+                    "./lynis",
+                    "audit",
+                    "system",
+                    "--usecwd",
+                    "--plugin-dir",
+                    "./plugins",
+                ]
+            args += [
                 "--no-plugins",
                 "--no-colors",
                 "--profile",
@@ -276,7 +287,7 @@ def run(timeout=300, executable=None):
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 env=env,
-                cwd=d,
+                cwd=work,
                 start_new_session=True,
             )
             try:
@@ -295,6 +306,8 @@ def run(timeout=300, executable=None):
                     f"Lynis exited with status {code}. Check the installation with lynis audit system."
                 )
             return parse(read_file(data, 16 * 1024 * 1024))
+    except portable.EngineError as exc:
+        return incomplete(str(exc))
     except (Unavailable, ValueError):
         return incomplete(
             "The Lynis report was missing, incomplete or unreadable. Check the installed version."

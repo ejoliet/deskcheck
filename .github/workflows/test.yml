@@ -61,3 +61,38 @@ jobs:
           assert run["lynis"]["tests"] > 0
           assert (folder / "report.html").stat().st_size > 10000
           PY
+
+  uvx:
+    # Exercise the public quick start only after trusted changes reach main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ejoliet/deskcheck'
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [macos-latest, ubuntu-24.04]
+    steps:
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          enable-cache: false
+      - name: Run the README command without installing Lynis
+        shell: bash
+        run: |
+          export HOME="$(mktemp -d)"
+          export BROWSER=/usr/bin/true
+          mkdir -m 700 "$HOME/.ssh" "$HOME/.aws"
+          touch "$HOME/.aws/credentials" "$HOME/.profile"
+          chmod 600 "$HOME/.aws/credentials" "$HOME/.profile"
+          uvx --python 3.12 --from https://github.com/ejoliet/deskcheck/archive/refs/heads/main.tar.gz deskcheck --open
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          folder = Path.home() / ".deskcheck"
+          run = json.loads(next(folder.glob("history-*.json")).read_text())["runs"][-1]
+          assert run["lynis"]["version"] == "3.1.7", run["lynis"]["error"]
+          assert run["lynis"]["tests"] > 0
+          assert run["score"] is not None
+          assert (folder / "lynis-3.1.7.tar.gz").is_file()
+          assert (folder / "report.html").stat().st_size > 10000
+          PY
